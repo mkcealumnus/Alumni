@@ -13,10 +13,10 @@ export const healthRoutes: FastifyPluginAsync = async (fastify) => {
       status: "online",
       endpoints: {
         health: "/health",
-        auth: "/api/v1/auth",
-        directory: "/api/v1/directory",
-        mentorship: "/api/v1/mentorship",
-        messages: "/api/v1/messages",
+        auth: "/v1/auth",
+        directory: "/v1/directory",
+        mentorship: "/v1/mentorship/requests",
+        conversations: "/v1/conversations",
       },
     });
   });

@@ -54,14 +54,18 @@ export function useMessages(conversationId: string) {
 
   const fetchMessages = useCallback(
     async (isSilent = false) => {
-      if (!isSilent) setIsLoading(true);
+      if (!isSilent && isMountedRef.current) setIsLoading(true);
 
       try {
         const data = await messagingApi.getMessages(conversationId);
-        setMessages(data || []);
-        setLoadError(null);
+        if (isMountedRef.current) {
+          setMessages(data || []);
+          setLoadError(null);
+        }
       } catch (err) {
-        setLoadError(err instanceof Error ? err.message : "Failed to load messages.");
+        if (isMountedRef.current) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load messages.");
+        }
       } finally {
         if (isMountedRef.current) {
           setIsLoading(false);

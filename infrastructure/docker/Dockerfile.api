@@ -19,5 +19,5 @@ COPY --from=builder /app/apps/api ./apps/api
 COPY --from=builder /app/node_modules ./node_modules
 
 USER node
-EXPOSE 3001
+EXPOSE 4000
 CMD ["node", "apps/api/dist/server.js"]

@@ -38,6 +38,7 @@ class MockDatabaseClient implements IDatabaseClient {
       password_hash: "$2b$10$2t5jJqWffkKw1FQpuXd0Bez6wzfAE4qOCjk6/VWGKKKznC6VglO9K",
       role: "STUDENT",
       status: "ACTIVE",
+      is_verified: true,
       email_verified_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -66,6 +67,7 @@ class MockDatabaseClient implements IDatabaseClient {
       password_hash: "$2b$10$GX4IAaql6WSsQM7gWlxWg.1j.7mYs1UKXGKr.Df2dGf5ZMFyZx1sW",
       role: "ALUMNI",
       status: "ACTIVE",
+      is_verified: true,
       email_verified_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -401,7 +403,7 @@ class MockDatabaseClient implements IDatabaseClient {
         bio,
         department_code: departmentCode,
         graduation_year: graduationYear,
-        rollNumber,
+        roll_number: rollNumber,
         current_company: currentCompany,
         current_role: currentRole,
         experience_years: experienceYears || 0,
@@ -483,7 +485,7 @@ class MockDatabaseClient implements IDatabaseClient {
       if (cleanSql.includes("WHERE ID = ?")) {
         const id = String(params[params.length - 1]);
         const sess = this.sessions.get(id);
-        if (sess) {
+        if (sess && (!cleanSql.includes("AND REVOKED_AT IS NULL") || !sess.revoked_at)) {
           this.sessions.set(id, {
             ...sess,
             revoked_at: new Date().toISOString(),
@@ -491,6 +493,7 @@ class MockDatabaseClient implements IDatabaseClient {
           });
           return { rows: [], affectedRows: 1 };
         }
+        return { rows: [], affectedRows: 0 };
       }
     }
 
@@ -734,10 +737,9 @@ export function getDatabaseClient(): IDatabaseClient {
     dbInstance = new MySQLDatabaseClient(pool);
     return dbInstance;
   } catch (error) {
-    // Safe logging without credentials
-    console.warn("MySQL pool initialization failed. Falling back to test database provider.");
-    dbInstance = new MockDatabaseClient();
-    return dbInstance;
+    // Fail fast outside test mode instead of silently serving an in-memory mock.
+    const message = error instanceof Error ? error.message : "Unknown error";
+    throw new Error(`MySQL pool initialization failed: ${message}`);
   }
 }
 

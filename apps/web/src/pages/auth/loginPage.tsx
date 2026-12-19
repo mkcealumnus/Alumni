@@ -30,8 +30,14 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Determine redirection target if user arrived from a protected route
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
+  // Determine safe internal redirection target from route state or ?redirect= query param
+  const stateFrom = (location.state as { from?: { pathname: string } })?.from?.pathname;
+  const queryRedirect = new URLSearchParams(location.search).get("redirect");
+  const safeQueryRedirect =
+    queryRedirect && queryRedirect.startsWith("/") && !queryRedirect.startsWith("//")
+      ? queryRedirect
+      : undefined;
+  const from = stateFrom || safeQueryRedirect;
 
   const handleStandardLogin = async (e: React.FormEvent) => {
     e.preventDefault();

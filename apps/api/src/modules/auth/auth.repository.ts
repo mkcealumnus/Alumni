@@ -137,17 +137,52 @@ export class AuthRepository {
     return rows[0] || null;
   }
 
-  async revokeSession(id: string, replacedBySessionId?: string): Promise<void> {
-    await this.db.execute(
-      `UPDATE \`auth_sessions\`
-       SET \`revoked_at\` = CURRENT_TIMESTAMP, \`replaced_by_session_id\` = ?
-       WHERE \`id\` = ?;`,
-      [replacedBySessionId || null, id]
+  async findSessionByTokenHashForUpdate(
+    hash: string,
+    client: IDatabaseClient = this.db
+  ): Promise<SessionRow | null> {
+    const rows = await client.query<SessionRow>(
+      "SELECT * FROM `auth_sessions` WHERE `refresh_token_hash` = ? LIMIT 1 FOR UPDATE;",
+      [hash]
+    );
+    return rows[0] || null;
+  }
+
+  async createSessionWithClient(
+    session: {
+      id: string;
+      userId: string;
+      refreshTokenHash: string;
+      expiresAt: Date;
+    },
+    client: IDatabaseClient = this.db
+  ): Promise<void> {
+    await client.execute(
+      `INSERT INTO \`auth_sessions\` (\`id\`, \`user_id\`, \`refresh_token_hash\`, \`expires_at\`)
+       VALUES (?, ?, ?, ?);`,
+      [session.id, session.userId, session.refreshTokenHash, session.expiresAt]
     );
   }
 
-  async revokeAllUserSessions(userId: string): Promise<number> {
-    const res = await this.db.execute(
+  async revokeSession(
+    id: string,
+    replacedBySessionId?: string,
+    client: IDatabaseClient = this.db
+  ): Promise<number> {
+    const res = await client.execute(
+      `UPDATE \`auth_sessions\`
+       SET \`revoked_at\` = CURRENT_TIMESTAMP, \`replaced_by_session_id\` = ?
+       WHERE \`id\` = ? AND \`revoked_at\` IS NULL;`,
+      [replacedBySessionId || null, id]
+    );
+    return res.affectedRows;
+  }
+
+  async revokeAllUserSessions(
+    userId: string,
+    client: IDatabaseClient = this.db
+  ): Promise<number> {
+    const res = await client.execute(
       `UPDATE \`auth_sessions\`
        SET \`revoked_at\` = CURRENT_TIMESTAMP
        WHERE \`user_id\` = ? AND \`revoked_at\` IS NULL;`,
@@ -156,8 +191,44 @@ export class AuthRepository {
     return res.affectedRows;
   }
 
+  async withTransaction<T>(callback: (trx: IDatabaseClient) => Promise<T>): Promise<T> {
+    return this.db.transaction(callback);
+  }
+
+  async findUserByIdWithClient(
+    id: string,
+    client: IDatabaseClient = this.db
+  ): Promise<UserRow | null> {
+    const rows = await client.query<UserRow>(
+      "SELECT * FROM `users` WHERE `id` = ? LIMIT 1;",
+      [id]
+    );
+    return rows[0] || null;
+  }
+
+  private static readonly ALLOWED_PROFILE_COLUMNS = new Set([
+    "full_name",
+    "headline",
+    "bio",
+    "department_code",
+    "graduation_year",
+    "roll_number",
+    "current_company",
+    "current_role",
+    "experience_years",
+    "location_city",
+    "location_country",
+    "linkedin_url",
+    "github_url",
+    "portfolio_url",
+    "skills_json",
+    "avatar_url",
+  ]);
+
   async updateProfile(userId: string, fields: Partial<ProfileRow>): Promise<void> {
-    const entries = Object.entries(fields).filter(([_, v]) => v !== undefined);
+    const entries = Object.entries(fields).filter(
+      ([k, v]) => v !== undefined && AuthRepository.ALLOWED_PROFILE_COLUMNS.has(k)
+    );
     if (entries.length === 0) return;
 
     const setClauses = entries.map(([k]) => `\`${k}\` = ?`).join(", ");

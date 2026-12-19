@@ -214,66 +214,93 @@ export class AuthService {
     }
 
     const tokenHash = hashToken(rawRefreshToken.trim());
-    const session = await this.repo.findSessionByTokenHash(tokenHash);
 
-    if (!session) {
-      throw new AuthError(401, "Invalid refresh session.", "INVALID_REFRESH_TOKEN");
-    }
+    const outcome = await this.repo.withTransaction(async (trx) => {
+      const session = await this.repo.findSessionByTokenHashForUpdate(tokenHash, trx);
 
-    // Reuse detection: if the session has already been revoked, revoke ALL user sessions
-    if (session.revoked_at) {
-      await this.repo.revokeAllUserSessions(session.user_id);
-      throw new AuthError(
-        401,
-        "Refresh token reuse detected. All sessions have been terminated for security.",
-        "REFRESH_TOKEN_REUSE"
+      if (!session) {
+        return { error: new AuthError(401, "Invalid refresh session.", "INVALID_REFRESH_TOKEN") };
+      }
+
+      // Reuse detection: if the session has already been revoked, revoke ALL user sessions
+      // Return the error instead of throwing so the revocation commits with the transaction.
+      if (session.revoked_at) {
+        await this.repo.revokeAllUserSessions(session.user_id, trx);
+        return {
+          error: new AuthError(
+            401,
+            "Refresh token reuse detected. All sessions have been terminated for security.",
+            "REFRESH_TOKEN_REUSE"
+          ),
+        };
+      }
+
+      // Check expiration
+      const expiryDate = new Date(session.expires_at);
+      if (expiryDate.getTime() < Date.now()) {
+        await this.repo.revokeSession(session.id, undefined, trx);
+        return { error: new AuthError(401, "Refresh session has expired.", "SESSION_EXPIRED") };
+      }
+
+      const user = await this.repo.findUserByIdWithClient(session.user_id, trx);
+      if (!user || user.status === "SUSPENDED") {
+        await this.repo.revokeSession(session.id, undefined, trx);
+        return {
+          error: new AuthError(401, "User account is suspended or unavailable.", "ACCOUNT_UNAVAILABLE"),
+        };
+      }
+
+      // Rotate atomically: Generate new refresh token and guard revocation
+      const newRawRefreshToken = generateSecureToken();
+      const newRefreshTokenHash = hashToken(newRawRefreshToken);
+      const newSessionId = uuidv4();
+
+      const newExpiresAt = new Date();
+      newExpiresAt.setDate(newExpiresAt.getDate() + env.REFRESH_TOKEN_TTL_DAYS);
+
+      const revokedCount = await this.repo.revokeSession(session.id, newSessionId, trx);
+      if (revokedCount !== 1) {
+        await this.repo.revokeAllUserSessions(session.user_id, trx);
+        return {
+          error: new AuthError(
+            401,
+            "Refresh token reuse detected. All sessions have been terminated for security.",
+            "REFRESH_TOKEN_REUSE"
+          ),
+        };
+      }
+
+      await this.repo.createSessionWithClient(
+        {
+          id: newSessionId,
+          userId: user.id,
+          refreshTokenHash: newRefreshTokenHash,
+          expiresAt: newExpiresAt,
+        },
+        trx
       );
-    }
 
-    // Check expiration
-    const expiryDate = new Date(session.expires_at);
-    if (expiryDate.getTime() < Date.now()) {
-      await this.repo.revokeSession(session.id);
-      throw new AuthError(401, "Refresh session has expired.", "SESSION_EXPIRED");
-    }
+      const accessToken = signAccessToken({
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+      });
 
-    const user = await this.repo.findUserById(session.user_id);
-    if (!user || user.status === "SUSPENDED") {
-      await this.repo.revokeSession(session.id);
-      throw new AuthError(401, "User account is suspended or unavailable.", "ACCOUNT_UNAVAILABLE");
-    }
-
-    // Rotate: Generate new refresh token
-    const newRawRefreshToken = generateSecureToken();
-    const newRefreshTokenHash = hashToken(newRawRefreshToken);
-    const newSessionId = uuidv4();
-
-    const newExpiresAt = new Date();
-    newExpiresAt.setDate(newExpiresAt.getDate() + env.REFRESH_TOKEN_TTL_DAYS);
-
-    // Revoke old session and link to new session
-    await this.repo.revokeSession(session.id, newSessionId);
-
-    // Create new session
-    await this.repo.createSession({
-      id: newSessionId,
-      userId: user.id,
-      refreshTokenHash: newRefreshTokenHash,
-      expiresAt: newExpiresAt,
+      return {
+        tokens: {
+          accessToken,
+          refreshToken: newRawRefreshToken,
+          expiresIn: 900,
+          tokenType: "Bearer" as const,
+        },
+      };
     });
 
-    const accessToken = signAccessToken({
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    });
+    if (outcome.error) {
+      throw outcome.error;
+    }
 
-    return {
-      accessToken,
-      refreshToken: newRawRefreshToken,
-      expiresIn: 900,
-      tokenType: "Bearer",
-    };
+    return outcome.tokens!;
   }
 
   async logout(rawRefreshToken?: string): Promise<void> {

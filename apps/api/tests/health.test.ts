@@ -28,6 +28,28 @@ describe("GET /health", () => {
     await app.close();
   });
 
+  it("should advertise accurate root API endpoints", async () => {
+    const app = buildApp();
+    await app.ready();
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/",
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = JSON.parse(response.body);
+    expect(body.endpoints).toEqual({
+      health: "/health",
+      auth: "/v1/auth",
+      directory: "/v1/directory",
+      mentorship: "/v1/mentorship/requests",
+      conversations: "/v1/conversations",
+    });
+
+    await app.close();
+  });
+
   it("should return 404 for unknown endpoints", async () => {
     const app = buildApp();
     await app.ready();

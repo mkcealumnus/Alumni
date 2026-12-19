@@ -36,8 +36,8 @@ const ACADEMIC_YEARS = [
   "Final Year",
 ] as const;
 
-// Generate past graduation years: 2025 down to 1980
-const CURRENT_YEAR = 2025;
+// Generate past graduation years dynamically down to 1980
+const CURRENT_YEAR = Math.max(2025, new Date().getFullYear());
 const PASSED_OUT_YEARS = Array.from(
   { length: CURRENT_YEAR - 1980 + 1 },
   (_, i) => CURRENT_YEAR - i
@@ -65,10 +65,10 @@ const registrationSchema = z
       ),
     password: z
       .string()
-      .min(6, "Password must be at least 6 characters.")
+      .min(8, "Password must be at least 8 characters.")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter.")
       .regex(/[0-9]/, "Password must contain at least one number."),
-    confirmPassword: z.string().min(6, "Please confirm your password."),
+    confirmPassword: z.string().min(8, "Please confirm your password."),
     department: z.string().min(1, "Please select an academic department."),
 
     // Student-specific fields (validated in Tab 2 if role is student)
@@ -107,7 +107,7 @@ const registrationSchema = z
 
     // 3. Alumni role specific validation
     if (data.role === "alumni") {
-      if (!data.passedOutYear || data.passedOutYear < 1980 || data.passedOutYear > 2025) {
+      if (!data.passedOutYear || data.passedOutYear < 1980 || data.passedOutYear > CURRENT_YEAR) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "Please select your degree passed-out year.",
@@ -792,7 +792,7 @@ export default function RegisterPage() {
                               id="reg-password"
                               type="password"
                               {...register("password")}
-                              placeholder="Min 6 chars, uppercase & number"
+                              placeholder="Min 8 chars, uppercase & number"
                               className="pl-8.5 h-9 text-xs bg-[#F8F8F5] border-border focus-visible:ring-accent"
                             />
                           </div>

@@ -75,6 +75,8 @@ export const MentorshipScreen: React.FC<MentorshipScreenProps> = ({ onOpenChat }
         setRequests([
           {
             id: "req-01",
+            studentId: "student-demo-alex",
+            alumniId: "alumni-demo-jordan",
             requesterId: "student-demo-alex",
             recipientId: "alumni-demo-jordan",
             topicId: "Distributed Systems & System Design",
@@ -85,6 +87,8 @@ export const MentorshipScreen: React.FC<MentorshipScreenProps> = ({ onOpenChat }
           },
           {
             id: "req-02",
+            studentId: "student-demo-alex",
+            alumniId: "alum-101",
             requesterId: "student-demo-alex",
             recipientId: "alum-101",
             topicId: "Cloud Architecture & Resume Critique",
@@ -99,6 +103,8 @@ export const MentorshipScreen: React.FC<MentorshipScreenProps> = ({ onOpenChat }
       setRequests([
         {
           id: "req-01",
+          studentId: "student-demo-alex",
+          alumniId: "alumni-demo-jordan",
           requesterId: "student-demo-alex",
           recipientId: "alumni-demo-jordan",
           topicId: "Distributed Systems & System Design",
@@ -109,6 +115,8 @@ export const MentorshipScreen: React.FC<MentorshipScreenProps> = ({ onOpenChat }
         },
         {
           id: "req-02",
+          studentId: "student-demo-alex",
+          alumniId: "alum-101",
           requesterId: "student-demo-alex",
           recipientId: "alum-101",
           topicId: "Cloud Architecture & Resume Critique",
@@ -161,6 +169,8 @@ export const MentorshipScreen: React.FC<MentorshipScreenProps> = ({ onOpenChat }
     } catch {
       const mockReq: MentorshipRequest = {
         id: `req-${Date.now()}`,
+        studentId: user?.id || "student-demo",
+        alumniId: recipientId,
         requesterId: user?.id || "student-demo",
         recipientId,
         topicId: topic.trim() || "Career & Resume Review",
@@ -317,7 +327,9 @@ export const MentorshipScreen: React.FC<MentorshipScreenProps> = ({ onOpenChat }
                   <BrutalButton
                     title={isAlumni ? "OPEN CHAT WITH STUDENT 💬" : "MESSAGE MENTOR 💬"}
                     onPress={() => {
-                      const partnerId = isAlumni ? item.requesterId : item.recipientId;
+                      const partnerId = isAlumni
+                        ? (item.studentId ?? item.requesterId)
+                        : (item.alumniId ?? item.recipientId);
                       if (partnerId) {
                         onOpenChat?.(partnerId, item.topicId, item.id);
                       }

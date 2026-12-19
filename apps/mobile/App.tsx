@@ -64,8 +64,10 @@ function NavigationRoot() {
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
 
-  // Background polling & conversations provider
-  const { totalUnreadCount, startConversation } = useConversations();
+  // Background polling & conversations provider (only active when authenticated)
+  const { totalUnreadCount, startConversation } = useConversations({
+    enabled: isAuthenticated,
+  });
 
   const handleOpenChatWithUser = async (
     participantId: string,

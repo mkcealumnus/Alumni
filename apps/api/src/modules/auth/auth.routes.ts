@@ -158,9 +158,12 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
 
   // 4. POST /v1/auth/logout
   fastify.post("/v1/auth/logout", async (request, reply) => {
-    const body = (request.body as { refreshToken?: string }) || {};
+    const bodyResult = refreshSchema.safeParse(request.body || {});
     const cookieToken = (request as any).cookies?.alumnux_refresh_token;
-    const token = body.refreshToken || cookieToken;
+    const token =
+      bodyResult.success && bodyResult.data.refreshToken
+        ? bodyResult.data.refreshToken
+        : cookieToken;
 
     await authService.logout(token);
     clearRefreshCookie(reply);

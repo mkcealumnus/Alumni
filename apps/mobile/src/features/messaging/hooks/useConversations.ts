@@ -24,13 +24,24 @@ const FALLBACK_CONVERSATIONS: Conversation[] = [
   },
 ];
 
-export function useConversations() {
+export interface UseConversationsOptions {
+  enabled?: boolean;
+}
+
+export function useConversations(options: UseConversationsOptions = {}) {
+  const { enabled = true } = options;
   const [conversations, setConversations] = useState<Conversation[]>(() => __DEV__ ? FALLBACK_CONVERSATIONS : []);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(enabled);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchConversations = useCallback(async (isSilent = false) => {
+    if (!enabled) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
+
     if (!isSilent) setIsLoading(true);
     setError(null);
 
@@ -44,26 +55,35 @@ export function useConversations() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [enabled]);
 
-  // Initial load
+  // Initial load (only when authenticated/enabled)
   useEffect(() => {
+    if (!enabled) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+      setError(null);
+      return;
+    }
     fetchConversations();
-  }, [fetchConversations]);
+  }, [enabled, fetchConversations]);
 
   // Authenticated polling transport for cPanel compatibility (every 8s)
   useEffect(() => {
+    if (!enabled) return;
+
     const timer = setInterval(() => {
       fetchConversations(true);
     }, 8000);
 
     return () => clearInterval(timer);
-  }, [fetchConversations]);
+  }, [enabled, fetchConversations]);
 
   const onRefresh = useCallback(() => {
+    if (!enabled) return;
     setIsRefreshing(true);
     fetchConversations(false);
-  }, [fetchConversations]);
+  }, [enabled, fetchConversations]);
 
   const totalUnreadCount = useMemo(() => {
     return conversations.reduce((acc, curr) => acc + (curr.unreadCount || 0), 0);
